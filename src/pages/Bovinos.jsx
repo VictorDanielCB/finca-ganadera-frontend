@@ -1,0 +1,150 @@
+import { useEffect, useState } from "react";
+import {
+  getBovinos, crearBovino, actualizarBovino, eliminarBovino,
+} from "../api/bovinos";
+
+const vacio = {
+  idFinca: 1, idPotreroActual: "", codigoInterno: "", codigoDio: "",
+  sexo: "Hembra", raza: "", fechaNacimiento: "", idMadre: "", idPadre: "",
+  fechaIngreso: "", estado: "Activo", destinoProductivo: "Reproduccion",
+};
+
+const num = (v) => (v === "" || v === null ? null : Number(v));
+const fecha = (v) => (v ? v.slice(0, 10) : "");
+
+export default function Bovinos() {
+  const [lista, setLista] = useState([]);
+  const [form, setForm] = useState(vacio);
+  const [editandoId, setEditandoId] = useState(null);
+  const [mensaje, setMensaje] = useState("");
+  const [cargando, setCargando] = useState(true);
+
+  const cargar = async () => {
+    try {
+      setLista(await getBovinos());
+    } catch {
+      setMensaje("No se pudo cargar la lista");
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  useEffect(() => { cargar(); }, []);
+
+  const cambiar = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const guardar = async (e) => {
+    e.preventDefault();
+    const datos = {
+      ...form,
+      idFinca: num(form.idFinca),
+      idPotreroActual: num(form.idPotreroActual),
+      idMadre: num(form.idMadre),
+      idPadre: num(form.idPadre),
+      fechaNacimiento: form.fechaNacimiento || null,
+      fechaIngreso: form.fechaIngreso || null,
+    };
+    try {
+      if (editandoId) {
+        await actualizarBovino(editandoId, { ...datos, idBovino: editandoId });
+        setMensaje("Bovino actualizado");
+      } else {
+        await crearBovino(datos);
+        setMensaje("Bovino creado");
+      }
+      cancelar();
+      cargar();
+    } catch (err) {
+      setMensaje(err.response?.data?.mensaje || "Error al guardar");
+    }
+  };
+
+  const editar = (b) => {
+    setEditandoId(b.idBovino);
+    setForm({
+      idFinca: b.idFinca, idPotreroActual: b.idPotreroActual ?? "",
+      codigoInterno: b.codigoInterno, codigoDio: b.codigoDio ?? "",
+      sexo: b.sexo, raza: b.raza ?? "",
+      fechaNacimiento: fecha(b.fechaNacimiento),
+      idMadre: b.idMadre ?? "", idPadre: b.idPadre ?? "",
+      fechaIngreso: fecha(b.fechaIngreso),
+      estado: b.estado, destinoProductivo: b.destinoProductivo ?? "",
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const cancelar = () => { setEditandoId(null); setForm(vacio); };
+
+  const borrar = async (id) => {
+    if (!confirm("¿Eliminar este bovino?")) return;
+    try {
+      await eliminarBovino(id);
+      setMensaje("Bovino eliminado");
+      cargar();
+    } catch (err) {
+      setMensaje(err.response?.data?.mensaje || "No se pudo eliminar");
+    }
+  };
+
+  return (
+    <div style={{ padding: 20, maxWidth: 1100, margin: "0 auto" }}>
+      <h1>🐄 Bovinos</h1>
+      {mensaje && <p><strong>{mensaje}</strong></p>}
+
+      <form onSubmit={guardar} style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", marginBottom: 24 }}>
+        <input name="codigoInterno" placeholder="Código interno" value={form.codigoInterno} onChange={cambiar} required />
+        <input name="codigoDio" placeholder="Código DIIO" value={form.codigoDio} onChange={cambiar} />
+        <select name="sexo" value={form.sexo} onChange={cambiar}>
+          <option>Hembra</option><option>Macho</option>
+        </select>
+        <input name="raza" placeholder="Raza" value={form.raza} onChange={cambiar} />
+        <input name="idFinca" type="number" placeholder="ID Finca" value={form.idFinca} onChange={cambiar} required />
+        <input name="idPotreroActual" type="number" placeholder="ID Potrero" value={form.idPotreroActual} onChange={cambiar} />
+        <input name="idMadre" type="number" placeholder="ID Madre" value={form.idMadre} onChange={cambiar} />
+        <input name="idPadre" type="number" placeholder="ID Padre" value={form.idPadre} onChange={cambiar} />
+        <label>Nacimiento <input name="fechaNacimiento" type="date" value={form.fechaNacimiento} onChange={cambiar} /></label>
+        <label>Ingreso <input name="fechaIngreso" type="date" value={form.fechaIngreso} onChange={cambiar} /></label>
+        <select name="estado" value={form.estado} onChange={cambiar}>
+          <option>Activo</option><option>Inactivo</option>
+        </select>
+        <input name="destinoProductivo" placeholder="Destino productivo" value={form.destinoProductivo} onChange={cambiar} />
+        <div>
+          <button type="submit">{editandoId ? "Actualizar" : "Crear"}</button>
+          {editandoId && <button type="button" onClick={cancelar}>Cancelar</button>}
+        </div>
+      </form>
+
+      {cargando ? <p>Cargando...</p> : (
+        <div style={{ overflowX: "auto" }}>
+          <table border="1" cellPadding="6" style={{ borderCollapse: "collapse", width: "100%" }}>
+            <thead>
+              <tr>
+                <th>ID</th><th>Código</th><th>DIIO</th><th>Sexo</th><th>Raza</th>
+                <th>Nacimiento</th><th>Estado</th><th>Destino</th><th>Potrero</th><th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lista.map((b) => (
+                <tr key={b.idBovino}>
+                  <td>{b.idBovino}</td>
+                  <td>{b.codigoInterno}</td>
+                  <td>{b.codigoDio}</td>
+                  <td>{b.sexo}</td>
+                  <td>{b.raza}</td>
+                  <td>{fecha(b.fechaNacimiento)}</td>
+                  <td>{b.estado}</td>
+                  <td>{b.destinoProductivo}</td>
+                  <td>{b.nombrePotrero}</td>
+                  <td>
+                    <button onClick={() => editar(b)}>Editar</button>
+                    <button onClick={() => borrar(b.idBovino)}>Eliminar</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
