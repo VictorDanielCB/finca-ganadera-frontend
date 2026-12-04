@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext";
 import {
   getBovinos, crearBovino, actualizarBovino, eliminarBovino,
 } from "../api/bovinos";
@@ -13,6 +14,10 @@ const num = (v) => (v === "" || v === null ? null : Number(v));
 const fecha = (v) => (v ? v.slice(0, 10) : "");
 
 export default function Bovinos() {
+  const { session, logout } = useAuth();
+  const roleText = session?.role || "Sin rol identificado";
+  const roleNormalized = String(roleText).toLowerCase();
+  const puedeAdministrar = roleNormalized.includes("admin");
   const [lista, setLista] = useState([]);
   const [form, setForm] = useState(vacio);
   const [editandoId, setEditandoId] = useState(null);
@@ -22,8 +27,10 @@ export default function Bovinos() {
   const cargar = async () => {
     try {
       setLista(await getBovinos());
-    } catch {
-      setMensaje("No se pudo cargar la lista");
+    } catch (err) {
+      if (err.response?.status === 403) setMensaje("No tienes permisos para consultar los bovinos (403). ");
+      else if (err.response?.status === 401) setMensaje("La sesión venció o no es válida. Inicia sesión nuevamente.");
+      else setMensaje("No se pudo cargar la lista");
     } finally {
       setCargando(false);
     }
@@ -55,7 +62,9 @@ export default function Bovinos() {
       cancelar();
       cargar();
     } catch (err) {
-      setMensaje(err.response?.data?.mensaje || "Error al guardar");
+      setMensaje(err.response?.status === 403
+        ? "No tienes permisos para realizar esta operación (403)."
+        : err.response?.data?.mensaje || "Error al guardar");
     }
   };
 
@@ -82,16 +91,25 @@ export default function Bovinos() {
       setMensaje("Bovino eliminado");
       cargar();
     } catch (err) {
-      setMensaje(err.response?.data?.mensaje || "No se pudo eliminar");
+      setMensaje(err.response?.status === 403
+        ? "No tienes permisos para eliminar este bovino (403)."
+        : err.response?.data?.mensaje || "No se pudo eliminar");
     }
   };
 
   return (
     <div style={{ padding: 20, maxWidth: 1100, margin: "0 auto" }}>
-      <h1>🐄 Bovinos</h1>
+      <header className="app-header">
+        <div>
+          <p className="eyebrow">FINCA GANADERA</p>
+          <h1>🐄 Bovinos</h1>
+          <p className="session-label">Sesión: {session?.user?.nombre || session?.user?.usuario || "Usuario"} · Rol: {roleText}</p>
+        </div>
+        <button type="button" className="logout-button" onClick={logout}>Cerrar sesión</button>
+      </header>
       {mensaje && <p><strong>{mensaje}</strong></p>}
 
-      <form onSubmit={guardar} style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", marginBottom: 24 }}>
+      {puedeAdministrar && <form onSubmit={guardar} style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", marginBottom: 24 }}>
         <input name="codigoInterno" placeholder="Código interno" value={form.codigoInterno} onChange={cambiar} required />
         <input name="codigoDio" placeholder="Código DIIO" value={form.codigoDio} onChange={cambiar} />
         <select name="sexo" value={form.sexo} onChange={cambiar}>
@@ -112,7 +130,14 @@ export default function Bovinos() {
           <button type="submit">{editandoId ? "Actualizar" : "Crear"}</button>
           {editandoId && <button type="button" onClick={cancelar}>Cancelar</button>}
         </div>
-      </form>
+      </form>}
+
+      {!puedeAdministrar && (
+        <p className="role-notice">
+          Estás ingresando con un perfil de consulta. Las acciones de creación,
+          edición y eliminación se mantienen ocultas hasta confirmar los permisos del rol.
+        </p>
+      )}
 
       {cargando ? <p>Cargando...</p> : (
         <div style={{ overflowX: "auto" }}>
@@ -120,7 +145,7 @@ export default function Bovinos() {
             <thead>
               <tr>
                 <th>ID</th><th>Código</th><th>DIIO</th><th>Sexo</th><th>Raza</th>
-                <th>Nacimiento</th><th>Estado</th><th>Destino</th><th>Potrero</th><th>Acciones</th>
+                <th>Nacimiento</th><th>Estado</th><th>Destino</th><th>Potrero</th>{puedeAdministrar && <th>Acciones</th>}
               </tr>
             </thead>
             <tbody>
@@ -135,10 +160,10 @@ export default function Bovinos() {
                   <td>{b.estado}</td>
                   <td>{b.destinoProductivo}</td>
                   <td>{b.nombrePotrero}</td>
-                  <td>
+                  {puedeAdministrar && <td>
                     <button onClick={() => editar(b)}>Editar</button>
                     <button onClick={() => borrar(b.idBovino)}>Eliminar</button>
-                  </td>
+                  </td>}
                 </tr>
               ))}
             </tbody>
